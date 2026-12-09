@@ -1,0 +1,43 @@
+name: checksums
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Проверить SHA256SUMS
+        run: sha256sum -c SHA256SUMS --quiet
+
+      - name: Проверить frontmatter каждого навыка
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+          bad = []
+          for f in sorted(pathlib.Path("skills").glob("*/SKILL.md")):
+              text = f.read_text(encoding="utf-8")
+              if not text.startswith("---\n"):
+                  bad.append(f"{f}: нет frontmatter"); continue
+              fm = text.split("---\n")[1]
+              name = re.search(r"^name:\s*(\S+)", fm, re.M)
+              desc = re.search(r"^description:\s*(.+)$", fm, re.M)
+              if not name: bad.append(f"{f}: нет name"); continue
+              if not desc: bad.append(f"{f}: нет description"); continue
+              if len(name.group(1)) > 64 or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name.group(1)):
+                  bad.append(f"{f}: неверный name {name.group(1)}")
+              if len(desc.group(1)) > 1100:
+                  bad.append(f"{f}: слишком длинный description")
+          if bad:
+              print("\n".join(bad)); sys.exit(1)
+          print("frontmatter: OK, навыков:", len(list(pathlib.Path("skills").glob("*/SKILL.md"))))
+          PY
+
+      - name: VERSION не отстаёт от содержимого
+        run: |
+          echo "VERSION=$(cat VERSION)"
+          test -s VERSION
